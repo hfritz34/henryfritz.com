@@ -92,7 +92,7 @@ const setupCycleWith = (opts = {}) => ({ w, h, mouse, g, seed = 1 }) => {
         else { P.raw[key] = mx3(a, b, fr); P[key] = S(P.raw[key]); }
       }
       const BK = [8, 8, 12], dk = (c, f2) => S(mx3(c, BK, f2));
-      P.skyBg = P.raw.sky.map(c => dk(c, 0.3)); P.grBg = P.raw.gr.map(c => dk(c, 0.55));
+      P.skyBg = P.raw.sky.map(c => dk(c, 0.3)); P.zen = dk(P.raw.sky[0], 0.3); P.zenBg = dk(P.raw.sky[0], 0.6); P.grBg = P.raw.gr.map(c => dk(c, 0.55));
       P.flBg = dk(P.raw.fl, 0.5); P.fsBg = dk(P.raw.fs, 0.5); P.mlBg = dk(P.raw.ml, 0.5); P.msBg = dk(P.raw.ms, 0.5); P.nlBg = dk(P.raw.nl, 0.5); P.nsBg = dk(P.raw.ns, 0.5);
       P.snBg = dk(P.raw.sn, 0.45); P.clBg = dk(P.raw.cl, 0.3); P.csBg = dk(P.raw.cs, 0.35); P.waBg = dk(P.raw.wa, 0.5);
       return P;
@@ -228,9 +228,10 @@ const setupCycleWith = (opts = {}) => ({ w, h, mouse, g, seed = 1 }) => {
       lightXs = lightXs === null ? lightX : lightXs + (lightX - lightXs) * 0.02;
 
       for (let cy = 0; cy < HR; cy++) for (let cx = 0; cx < cols; cx++) {
-        const i = cy * cols + cx, v = cy / HR * 5.6 + (B4[(cy % 4) * 4 + (cx % 4)] / 16 - 0.5) * 1.1, idx = Math.max(0, Math.min(5, Math.floor(v)));
-        g.setBg(cx * C, cy * C, P.skyBg[idx]);
-        g.put(cx * C, cy * C, idx < 2 ? '.' : idx < 4 ? ':' : '=', P.sky[idx], 0.9, true);
+        // A darker zenith band (idx -1) dithers into the top of the gradient, so the top edge keeps the same texture as below.
+        const i = cy * cols + cx, v = cy / HR * 6.2 - 0.5 + (B4[(cy % 4) * 4 + (cx % 4)] / 16 - 0.5) * 1.1, idx = Math.max(-1, Math.min(5, Math.floor(v)));
+        g.setBg(cx * C, cy * C, idx < 0 ? P.zenBg : P.skyBg[idx]);
+        g.put(cx * C, cy * C, idx < 2 ? '.' : idx < 4 ? ':' : '=', idx < 0 ? P.zen : P.sky[idx], 0.9, true);
         if (star[i] && NI > 0.25) { const a = Math.ceil((0.5 + 0.5 * Math.sin(t * (0.7 + star[i] * 0.5) + ph[i])) * 3) / 3; g.put(cx * C, cy * C, a > 0.9 && star[i] === 3 ? '+' : a > 0.5 ? '*' : '.', '#e4eaff', (0.3 + a * 0.6) * NI, true); }
       }
       for (const b of bursts) {
