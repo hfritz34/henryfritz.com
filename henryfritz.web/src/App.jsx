@@ -7,9 +7,7 @@ import scratchScreenshot from './assets/scratch-screenshot.png';
 import celesteWebm from './assets/celeste-gameplay.webm';
 import celesteMp4 from './assets/celeste-gameplay.mp4';
 import celestePoster from './assets/celeste-poster.png';
-import hunchWebm from './assets/hunch-gameplay.webm';
-import hunchMp4 from './assets/hunch-gameplay.mp4';
-import hunchPoster from './assets/hunch-poster.png';
+import hunchScreenshot from './assets/hunch-landing.jpg';
 
 const EMAIL = 'henryfritz02@gmail.com';
 
@@ -48,8 +46,8 @@ const PROJECTS = [
   },
   {
     name: 'Hunch',
-    description: 'Daily prediction game · coming soon',
-    video: { webm: hunchWebm, mp4: hunchMp4, poster: hunchPoster },
+    description: 'Daily prediction game',
+    image: hunchScreenshot,
   },
   {
     name: 'Prestige',
