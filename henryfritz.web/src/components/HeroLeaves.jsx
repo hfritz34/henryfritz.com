@@ -152,7 +152,7 @@ const setupLeaves = opts => ({ g: g0 }) => {
     const MAXL = opts.max || 6;
     if (MAXL > 6) spots.push([0.9, 0.78], [0.08, 0.6]);
     for (const [sx, sy] of spots) leaves.push(mk(cols * sx + (Math.random() - 0.5) * 6, rows * sy + (Math.random() - 0.5) * 4, false, 0));
-    const bits = []; for (let k = 0; k < (street ? 12 : 7); k++) bits.push({ x: Math.random() * cols, y: Math.random() * rows, r: Math.random() * 6.28, len: 2 + ((Math.random() * 2) | 0), ph: Math.random() * 50 });
+    const bits = []; for (let k = 0; k < (street ? 6 : 7); k++) bits.push({ x: Math.random() * cols, y: Math.random() * rows, r: Math.random() * 6.28, len: 2 + ((Math.random() * 2) | 0), ph: Math.random() * 50 });
     const rings = [];
     const ring = (x, y, t, sp, life, amp) => rings.push({ x, y, t0: t, sp, life, amp });
     let nextRain = 0.5, nextFall = 8;
@@ -188,7 +188,7 @@ const setupLeaves = opts => ({ g: g0 }) => {
         drift(b, t, 1); b.r += (noise(t * 0.1 + b.ph, 5) - 0.5) * 0.01;
         if (b.x > cols + 4) b.x = -4; if (b.y > rows + 4) b.y = -4;
         const ux = Math.cos(b.r), uy = Math.sin(b.r), ch = axisCh(b.r);
-        for (let i = 0; i < b.len; i++) g.put((b.x + ux * i) * C, (b.y + uy * i) * C, ch, '#e8b84a', 0.85, true);
+        for (let i = 0; i < b.len; i++) g.put((b.x + ux * i) * C, (b.y + uy * i) * C, ch, '#e8b84a', 0.45, true);
       }
       if (t > nextFall) { if (leaves.length < MAXL) { const e = Math.random() < 0.6; leaves.push(mk(e ? -12 : Math.random() * cols * 0.8, e ? Math.random() * rows * 0.8 : -12, false, t)); } nextFall = t + (MAXL > 6 ? 7 + Math.random() * 6 : 12 + Math.random() * 8); }
       for (let k = leaves.length - 1; k >= 0; k--) {
