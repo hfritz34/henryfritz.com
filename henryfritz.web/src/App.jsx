@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import './styles/Home.css';
-import HeroDayNight from './components/HeroDayNight';
+import HeroLeaves from './components/HeroLeaves';
 import ProjectVideo from './components/ProjectVideo';
 import prestigeScreenshot from './assets/prestige-landing-pic.png';
 import scratchScreenshot from './assets/scratch-screenshot.png';
@@ -93,7 +93,7 @@ function App() {
           </div>
         </nav>
         <div ref={fieldRef} className="hero-field">
-          <HeroDayNight />
+          <HeroLeaves />
         </div>
         <div ref={titleRef} className="hero-title">
           <h1>henry fritz</h1>
