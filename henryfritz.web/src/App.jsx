@@ -134,27 +134,26 @@ function App() {
       <section className="projects">
         <h2 className="section-label">projects</h2>
         <div className="project-grid">
-          {PROJECTS.map((project) => (
-            <a
-              className="project-card"
-              href={project.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              key={project.name}
-            >
-              <div className="project-image">
-                {project.video ? (
-                  <ProjectVideo {...project.video} alt={`${project.name} gameplay`} />
-                ) : project.image ? (
-                  <img src={project.image} alt={`${project.name} screenshot`} />
-                ) : (
-                  'project screenshot'
-                )}
-              </div>
-              <div className="project-name">{project.name}</div>
-              <div className="project-description">{project.description}</div>
-            </a>
-          ))}
+          {PROJECTS.map((project) => {
+            // Projects without a public link yet render as a plain card.
+            const Card = project.href ? 'a' : 'div';
+            const linkProps = project.href ? { href: project.href, target: '_blank', rel: 'noopener noreferrer' } : {};
+            return (
+              <Card className="project-card" key={project.name} {...linkProps}>
+                <div className="project-image">
+                  {project.video ? (
+                    <ProjectVideo {...project.video} alt={`${project.name} gameplay`} />
+                  ) : project.image ? (
+                    <img src={project.image} alt={`${project.name} screenshot`} />
+                  ) : (
+                    'project screenshot'
+                  )}
+                </div>
+                <div className="project-name">{project.name}</div>
+                <div className="project-description">{project.description}</div>
+              </Card>
+            );
+          })}
         </div>
       </section>
 
