@@ -2,6 +2,7 @@
 // Top-down view of wet dark stone after rain: autumn leaves (maple, sycamore, oak, elm, ginkgo)
 // drift on the current, casting shadows; rain rings; a cool wobbling sky reflection down the middle.
 // Engine code is extracted verbatim from the approved prototype; only the React wrapper is new.
+/* eslint-disable react/prop-types */
 import { useEffect, useRef } from 'react';
 
 function perlinFactory() {
@@ -64,8 +65,12 @@ function grid(w, h, C) {
     };
   }
 
-const setupLeaves = opts => ({ w, h, g }) => {
-    const C = g.C, cols = g.cols, rows = g.rows, noise = perlinFactory();
+const setupLeaves = opts => ({ g: g0 }) => {
+    // Grid-dependent values are mutable so a resize can swap the grid without re-rolling the scene.
+    let g, C, cols, rows, gx, gy;
+    const dims = ng => { g = ng; C = g.C; cols = g.cols; rows = g.rows; gx = cols * 0.56; gy = rows * 0.3; };
+    dims(g0);
+    const noise = perlinFactory();
     const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
     const street = opts.mode === 'street';
     const hx = s => [parseInt(s.slice(1, 3), 16), parseInt(s.slice(3, 5), 16), parseInt(s.slice(5, 7), 16)];
@@ -152,8 +157,7 @@ const setupLeaves = opts => ({ w, h, g }) => {
     const ring = (x, y, t, sp, life, amp) => rings.push({ x, y, t0: t, sp, life, amp });
     let nextRain = 0.5, nextFall = 8;
     const drift = (o, t, k) => { o.x += (0.2 + (noise(o.x * 0.03 + o.ph, o.y * 0.03 + t * 0.02) - 0.5) * 0.5) * k / 60; o.y += (0.08 + (noise(o.y * 0.03 + 40, o.x * 0.03 + t * 0.02 + o.ph) - 0.5) * 0.4) * k / 60; };
-    const gx = cols * 0.56, gy = rows * 0.3;
-    return t => {
+    const frame = t => {
       for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
         const n = noise(cx * 0.035 + t * 0.01, cy * 0.05 - t * 0.006);
         let bg = W.bands[n < 0.42 ? 0 : n < 0.6 ? 1 : 2], cont = W.cont, gl = 0;
@@ -222,6 +226,8 @@ const setupLeaves = opts => ({ w, h, g }) => {
         }
       }
     };
+    frame.resize = dims;
+    return frame;
   };
 
 /**
@@ -240,30 +246,37 @@ export default function HeroLeaves({ cell = 8, maxLeaves = 9, className, style }
     let raf = 0, visible = true, frame = null, g = null, ctx = null, t = 0, w = 0, h = 0;
     const build = () => {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
-      w = canvas.clientWidth; h = canvas.clientHeight;
-      if (!w || !h) return false;
+      const nw = canvas.clientWidth, nh = canvas.clientHeight;
+      if (!nw || !nh) return false;
+      if (frame && nw === w && nh === h) return false; // e.g. mobile URL bar: nothing to redo
+      w = nw; h = nh;
       canvas.width = w * dpr; canvas.height = h * dpr;
       ctx = canvas.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       g = grid(w, h, cell);
-      frame = setupLeaves({ mode: 'street', variety: 'mixed', max: maxLeaves })({ ctx, w, h, g });
+      // Keep the leaves, rings and slivers where they are; only the grid changes size.
+      if (frame) frame.resize(g);
+      else frame = setupLeaves({ mode: 'street', variety: 'mixed', max: maxLeaves })({ g });
       return true;
     };
+    const paint = () => { g.clear(); frame(t); g.draw(ctx); };
     const tick = () => {
       raf = requestAnimationFrame(tick);
       if (!visible || !frame) return;
       t += 1 / 60;
-      g.clear(); frame(t); g.draw(ctx);
+      paint();
     };
-    let rt = 0;
-    const onResize = () => { clearTimeout(rt); rt = setTimeout(build, 150); };
-    window.addEventListener('resize', onResize);
+    // ResizeObserver fires before paint, so the canvas never shows a stretched bitmap.
+    const ro = new ResizeObserver(() => { if (build()) paint(); });
+    ro.observe(canvas);
     const io = new IntersectionObserver(([e]) => { visible = e.isIntersecting; });
     io.observe(canvas);
-    if (build()) {
-      if (reduced) { for (let i = 0; i < 30; i++) { t += 1 / 60; g.clear(); frame(t); } g.draw(ctx); }
-      else tick();
+    if (reduced) { // one static frame, settled a little so rain rings have started; the ResizeObserver redraws it
+      if (build()) { for (let i = 0; i < 29; i++) { t += 1 / 60; g.clear(); frame(t); } t += 1 / 60; paint(); }
+    } else {
+      build();
+      tick(); // tick waits for a successful build, so a zero-size first mount still starts
     }
-    return () => { cancelAnimationFrame(raf); clearTimeout(rt); io.disconnect(); window.removeEventListener('resize', onResize); };
+    return () => { cancelAnimationFrame(raf); ro.disconnect(); io.disconnect(); };
   }, [cell, maxLeaves]);
   return <canvas ref={ref} className={className} style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', display: 'block', ...style }} />;
 }
