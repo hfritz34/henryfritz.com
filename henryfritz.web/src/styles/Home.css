@@ -93,7 +93,7 @@
 }
 
 .about .accent {
-  color: #a78bfa;
+  color: #cc5a4a;
   font-weight: 600;
   opacity: 1;
 }
@@ -144,7 +144,7 @@
 .current-tag {
   font-size: 10px;
   font-weight: 700;
-  color: #a78bfa;
+  color: #cc5a4a;
   margin-left: 6px;
 }
 
@@ -254,7 +254,7 @@
   padding: 10px 16px;
   background: #08080a;
   border: 1.5px solid rgba(242, 240, 245, 0.18);
-  box-shadow: 3px 3px 0 #a78bfa;
+  box-shadow: 3px 3px 0 #a8303a;
   color: #f2f0f5;
   font-size: 13px;
   font-weight: 600;
