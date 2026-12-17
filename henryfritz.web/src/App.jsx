@@ -7,7 +7,7 @@ import scratchScreenshot from './assets/scratch-screenshot.png';
 import celesteWebm from './assets/celeste-gameplay.webm';
 import celesteMp4 from './assets/celeste-gameplay.mp4';
 import celestePoster from './assets/celeste-poster.png';
-import hunchScreenshot from './assets/hunch-landing.jpg';
+import hunchScreenshot from './assets/hunch-play.jpg';
 
 const EMAIL = 'henryfritz02@gmail.com';
 
