@@ -96,6 +96,9 @@ function App() {
           <div className="hero-nav-links">
             <a href="#top" className="active">home</a>
             <a href="#contact">contact</a>
+            <a href="https://github.com/hfritz34" target="_blank" rel="noopener noreferrer">
+              github <span aria-hidden="true">↗</span>
+            </a>
           </div>
         </nav>
         <div ref={fieldRef} className="hero-field">
