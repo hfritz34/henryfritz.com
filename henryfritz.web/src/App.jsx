@@ -39,10 +39,10 @@ const WORK = [
 
 const PROJECTS = [
   {
-    name: 'Celeste Clone',
-    description: 'C# / MonoGame platformer',
-    href: 'https://github.com/hfritz34/celeste-monogame',
-    video: { webm: celesteWebm, mp4: celesteMp4, poster: celestePoster },
+    name: 'Prestige',
+    description: 'Music social network',
+    href: 'https://www.prestigedmusic.com/',
+    image: prestigeScreenshot,
   },
   {
     name: 'Hunch',
@@ -50,10 +50,10 @@ const PROJECTS = [
     image: hunchScreenshot,
   },
   {
-    name: 'Prestige',
-    description: 'Music social network',
-    href: 'https://www.prestigedmusic.com/',
-    image: prestigeScreenshot,
+    name: 'Celeste Clone',
+    description: 'C# / MonoGame platformer',
+    href: 'https://github.com/hfritz34/celeste-monogame',
+    video: { webm: celesteWebm, mp4: celesteMp4, poster: celestePoster },
   },
   {
     name: 'Scratch',
