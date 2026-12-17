@@ -47,6 +47,7 @@ const PROJECTS = [
   {
     name: 'Hunch',
     description: 'Daily prediction game',
+    href: 'https://github.com/hfritz34/Hunch',
     image: hunchScreenshot,
   },
   {
