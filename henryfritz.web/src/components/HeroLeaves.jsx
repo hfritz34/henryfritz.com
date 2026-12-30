@@ -77,7 +77,7 @@ const setupLeaves = opts => ({ g: g0 }) => {
     const cache = {};
     const dk = (hex, fr) => { const key = hex + fr; if (cache[key]) return cache[key]; const c = hx(hex); return cache[key] = 'rgb(' + ((c[0] * (1 - fr)) | 0) + ',' + ((c[1] * (1 - fr)) | 0) + ',' + ((c[2] * (1 - fr)) | 0) + ')'; };
     const W = street
-      ? { bands: ['#111215', '#16181c', '#1c1f24'], cont: '#2c3036', rip: '#8a8276', glow: ['#1b2028', '#232a35', '#2e3745'], gcont: '#566274', grip: '#c8d2e0', shadow: '#08090b' }
+      ? { bands: ['#111215', '#16181c', '#1c1f24'], cont: '#2c3036', glow: ['#1b2028', '#232a35', '#2e3745'], gcont: '#566274', shadow: '#08090b' }
       : { bands: ['#163a4c', '#1a4558', '#1f5166'], cont: '#3f7088', rip: '#d4ecf6', shadow: '#0d2633' };
     const axisCh = a => { const d = ((a % Math.PI) + Math.PI) % Math.PI; return d < 0.39 || d > 2.75 ? '-' : d < 1.18 ? '\\' : d < 1.96 ? '|' : '/'; };
     const PAL = [
@@ -209,7 +209,14 @@ const setupLeaves = opts => ({ g: g0 }) => {
     const ring = (x, y, t, sp, life, amp, o = {}) => rings.push({ x, y, t0: t, sp, life, amp, r0: o.r0 ?? 0.5, push: !!o.push, src: o.src, hit: o.push ? new Set() : null });
     // Ease-out expansion: fast at impact, slowing as the ripple spreads.
     const ringR = (r, age) => { const k = Math.min(1, age / r.life); return r.r0 + r.sp * r.life * 0.9 * (1 - (1 - k) * (1 - k)); };
-    const DROP = '#dde5ee';
+    // Rain takes its colour from the water it lands in: cool slate tones, brighter inside the sky
+    // reflection, so ripples read as light on the wet surface. Ripple crests (lift 4) hold roughly
+    // 3.5-4:1 contrast on the darkest bands and 4.5-5.5:1 in the reflection at full strength.
+    const TONE = ['#2f353d', '#3d444e', '#4c5562', '#5d6878', '#717e90', '#8795a8', '#9eadc0'];
+    let glow = null; // per-cell sky-reflection strength from the water pass
+    const glowAt = (x, y) => { if (!glow) return 0; const cx = Math.max(0, Math.min(cols - 1, x | 0)), cy = Math.max(0, Math.min(rows - 1, y | 0)); return glow[cy * cols + cx] || 0; };
+    const tone = (x, y, lift) => street ? TONE[Math.max(0, Math.min(TONE.length - 1, Math.round(lift + glowAt(x, y) * 2.5)))] : W.rip;
+    const BEAD = '#b4bfcc';
     const splash = (x, y, t, n, speed) => {
       for (let i = 0; i < n; i++) {
         const an = Math.random() * 6.283, v = speed * (0.6 + Math.random() * 0.6);
@@ -227,6 +234,7 @@ const setupLeaves = opts => ({ g: g0 }) => {
     let nextRain = 0.5, nextFall = 8;
     const drift = (o, t, k) => { o.x += (0.2 + (noise(o.x * 0.03 + o.ph, o.y * 0.03 + t * 0.02) - 0.5) * 0.5) * k / 60; o.y += (0.08 + (noise(o.y * 0.03 + 40, o.x * 0.03 + t * 0.02 + o.ph) - 0.5) * 0.4) * k / 60; };
     const frame = t => {
+      if (!glow || glow.length !== cols * rows) glow = new Float32Array(cols * rows);
       for (let cy = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++) {
         const n = noise(cx * 0.035 + t * 0.01, cy * 0.05 - t * 0.006);
         let bg = W.bands[n < 0.42 ? 0 : n < 0.6 ? 1 : 2], cont = W.cont, gl = 0;
@@ -237,6 +245,7 @@ const setupLeaves = opts => ({ g: g0 }) => {
           const gi = Math.floor((gl - 0.15) / 0.28 + (B - 0.5) * 0.9);
           if (gi >= 0) { bg = W.glow[Math.min(2, gi)]; cont = W.gcont; }
         }
+        glow[cy * cols + cx] = gl;
         g.setBg(cx * C, cy * C, bg);
         const v = noise(cx * 0.05 + t * 0.02, cy * 0.07 - t * 0.012) * 7, fr = v - Math.floor(v);
         if (fr < 0.07) g.put(cx * C, cy * C, hash(cx, cy) < 0.5 ? '~' : '-', cont, 0.55 + gl * 0.3, true);
@@ -260,13 +269,15 @@ const setupLeaves = opts => ({ g: g0 }) => {
       }
       for (let k = rings.length - 1; k >= 0; k--) {
         const r = rings[k], age = t - r.t0; if (age < 0) continue; if (age > r.life) { rings.splice(k, 1); continue; }
-        const rr = ringR(r, age), steps = Math.max(12, Math.ceil(rr * 7)), fade = Math.pow(1 - age / r.life, 1.3);
-        const inGlow = street && Math.hypot((r.x - gx) / (cols * 0.11), (r.y - gy) / (rows * 0.3)) < 1.1;
+        const rr = ringR(r, age), steps = Math.max(12, Math.ceil(rr * 7)), fade = Math.pow(1 - age / r.life, 1.3), vis = Math.pow(1 - age / r.life, 0.75), cv = r.amp * vis;
         for (let s = 0; s < steps; s++) {
           const an = s / steps * 6.283, x = r.x + Math.cos(an) * rr, y = r.y + Math.sin(an) * rr;
           // Tangent-following strokes trace a round ring; a slow wobble keeps the edge from looking stamped.
-          const al = Math.ceil(r.amp * fade * (0.8 + 0.2 * Math.sin(an * 3 + r.t0 * 7)) * 8) / 8;
-          g.put(x * C, y * C, axisCh(an + Math.PI / 2), inGlow ? W.grip : W.rip, al, true);
+          const al = Math.min(0.9, Math.ceil(r.amp * vis * (0.85 + 0.15 * Math.sin(an * 3 + r.t0 * 7)) * 8) / 8);
+          // The crest cell itself catches light: a solid water-toned fill under the stroke, so the ring
+          // reads as a lit band rather than a thin outline. It steps down a tone, then drops, as the ring ages.
+          if (street && cv > 0.3) g.setBg(x * C, y * C, tone(x, y, cv > 0.65 ? 1 : 0));
+          g.put(x * C, y * C, axisCh(an + Math.PI / 2), tone(x, y, 4), al, true);
         }
         // When the wavefront reaches a leaf it nudges it away, harder for close, fresh rings.
         if (r.push) for (const L of leaves) {
@@ -327,21 +338,21 @@ const setupLeaves = opts => ({ g: g0 }) => {
           const B = L.beads[b], age = t - B.t0;
           if (age > 5) { L.beads.splice(b, 1); continue; }
           const u = B.u * sc, v = B.v * sc, x = L.x + u * cs - v * sn, y = L.y + u * sn + v * cs;
-          g.put(x * C, y * C, age < 0.12 ? '*' : age < 2.6 ? 'o' : '.', DROP, Math.min(0.95, (5 - age) / 1.6), true);
+          g.put(x * C, y * C, age < 0.12 ? '*' : age < 2.6 ? 'o' : '.', BEAD, Math.min(0.85, (5 - age) / 1.6), true);
         }
       }
       // Impact flash for drops that hit open water.
       for (let k = drops.length - 1; k >= 0; k--) {
         const d = drops[k], age = t - d.t0;
         if (age > 0.22) { drops.splice(k, 1); continue; }
-        g.put(d.x * C, d.y * C, age < 0.08 ? 'o' : '.', DROP, age < 0.08 ? 0.9 : 0.55, true);
+        g.put(d.x * C, d.y * C, age < 0.08 ? 'o' : '.', tone(d.x, d.y, 5), age < 0.08 ? 0.9 : 0.6, true);
       }
       // Spray arcs out and falls back, drawn above the leaves.
       for (let k = spray.length - 1; k >= 0; k--) {
         const s = spray[k], age = t - s.t0;
         if (age > s.life) { spray.splice(k, 1); continue; }
         const x = s.x + s.vx * age, y = s.y + s.vy * age, f = 1 - age / s.life;
-        g.put(x * C, y * C, f > 0.5 ? "'" : '.', DROP, 0.75 * f + 0.15, true);
+        g.put(x * C, y * C, f > 0.5 ? "'" : '.', tone(x, y, 4), 0.65 * f + 0.2, true);
       }
     };
     frame.resize = dims;
