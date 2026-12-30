@@ -145,16 +145,57 @@ const setupLeaves = opts => ({ g: g0 }) => {
         else pal = pick(warm ? [PAL[1], PAL[2], EXTRA.burnt, EXTRA.tan] : [PAL[0], PAL[1], PAL[2], EXTRA.wine, EXTRA.burnt]);
       }
       const T = TYPES[kind];
-      return { kind, shape: T.shape, gk: kind === 'gk', veins: T.veins, stemR: T.stem, pal, x, y, rot: Math.random() * 6.28, spin: (Math.random() - 0.5) * 0.06, R: T.R[0] + Math.random() * (T.R[1] - T.R[0]), ph: Math.random() * 100, fall: fall ? t : -99, landed: !fall, next: t + 6 + Math.random() * 8 };
+      return {
+        kind, shape: T.shape, gk: kind === 'gk', veins: T.veins, stemR: T.stem, pal, x, y, rot: Math.random() * 6.28, spin: (Math.random() - 0.5) * 0.06, R: T.R[0] + Math.random() * (T.R[1] - T.R[0]), ph: Math.random() * 100, fall: fall ? t : -99, landed: !fall, next: t + 6 + Math.random() * 8,
+        // Stems curl a little to one side; physics state for rain impacts (velocity, spin, vertical bob); water beads.
+        curl: (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.18), vx: 0, vy: 0, av: 0, z: 0, zv: 0, beads: []
+      };
+    };
+    // Stem as a gently curved line of cells from the leaf base outward, in grid coordinates.
+    // It starts where the blade's midline actually ends, so tapered bases (elm, oak) never leave a gap,
+    // and cells inside the blade are skipped so the stem never paints over the leaf.
+    const stemCells = (L, R, ox, oy) => {
+      const cs = Math.cos(L.rot), sn = Math.sin(L.rot), out = [], seen = new Set();
+      let u0 = -R * Math.min(L.stemR[0], 0.5);
+      while (u0 > -R * 1.5 && L.shape(u0, 0, R) >= 0) u0 -= 0.25;
+      const u1 = Math.min(-R * L.stemR[1], u0 - 2.5), n = Math.ceil((u0 - u1) / 0.3);
+      for (let i = 0; i <= n; i++) {
+        const s = i / n, u = u0 + (u1 - u0) * s, v = L.curl * R * s * s;
+        const du = -1, dv = -2 * L.curl * s; // local tangent, pointing away from the blade
+        const x = L.x + ox + u * cs - v * sn, y = L.y + oy + u * sn + v * cs;
+        const cx = Math.floor(x + 0.5), cy = Math.floor(y + 0.5), key = cx * 4096 + cy;
+        if (seen.has(key)) continue; seen.add(key);
+        const lx = cx - ox - L.x, ly = cy - oy - L.y;
+        if (L.shape(lx * cs + ly * sn, -lx * sn + ly * cs, R) >= 0) continue;
+        out.push({ cx, cy, s, dir: Math.atan2(du * sn + dv * cs, du * cs - dv * sn) });
+      }
+      return out;
     };
     const leaves = [];
     const spots = [[0.18, 0.22], [0.5, 0.15], [0.82, 0.3], [0.68, 0.62], [0.35, 0.5]];
     const MAXL = opts.max || 6;
     if (MAXL > 6) spots.push([0.9, 0.78], [0.08, 0.6]);
     for (const [sx, sy] of spots) leaves.push(mk(cols * sx + (Math.random() - 0.5) * 6, rows * sy + (Math.random() - 0.5) * 4, false, 0));
-    const bits = []; for (let k = 0; k < (street ? 6 : 7); k++) bits.push({ x: Math.random() * cols, y: Math.random() * rows, r: Math.random() * 6.28, len: 2 + ((Math.random() * 2) | 0), ph: Math.random() * 50 });
-    const rings = [];
-    const ring = (x, y, t, sp, life, amp) => rings.push({ x, y, t0: t, sp, life, amp });
+    const rings = [], spray = [], drops = [];
+    // o: { r0 start radius, push: shove nearby leaves when the wavefront reaches them, src: leaf that made it }
+    const ring = (x, y, t, sp, life, amp, o = {}) => rings.push({ x, y, t0: t, sp, life, amp, r0: o.r0 ?? 0.5, push: !!o.push, src: o.src, hit: o.push ? new Set() : null });
+    // Ease-out expansion: fast at impact, slowing as the ripple spreads.
+    const ringR = (r, age) => { const k = Math.min(1, age / r.life); return r.r0 + r.sp * r.life * 0.9 * (1 - (1 - k) * (1 - k)); };
+    const DROP = '#dde5ee';
+    const splash = (x, y, t, n, speed) => {
+      for (let i = 0; i < n; i++) {
+        const an = Math.random() * 6.283, v = speed * (0.6 + Math.random() * 0.6);
+        spray.push({ x, y, vx: Math.cos(an) * v, vy: Math.sin(an) * v * 0.85, t0: t, life: 0.22 + Math.random() * 0.2 });
+      }
+    };
+    // Rain on a leaf: no ripple at the impact. A bead of water sits on the blade, a few droplets
+    // bounce off, and the leaf is pressed into the water, so it bobs and sends a soft ring out from its edge.
+    const hitLeaf = (L, u, v, t) => {
+      L.beads.push({ u, v, t0: t }); if (L.beads.length > 3) L.beads.shift();
+      L.zv += 4;
+      L.av += (u * 0.6 + v) / L.R * 0.35 * (Math.random() < 0.5 ? -1 : 1);
+      ring(L.x, L.y, t + 0.08, 1.6, 2.2, 0.35, { r0: L.R * 0.7, push: true, src: L });
+    };
     let nextRain = 0.5, nextFall = 8;
     const drift = (o, t, k) => { o.x += (0.2 + (noise(o.x * 0.03 + o.ph, o.y * 0.03 + t * 0.02) - 0.5) * 0.5) * k / 60; o.y += (0.08 + (noise(o.y * 0.03 + 40, o.x * 0.03 + t * 0.02 + o.ph) - 0.5) * 0.4) * k / 60; };
     const frame = t => {
@@ -174,44 +215,77 @@ const setupLeaves = opts => ({ g: g0 }) => {
       }
       if (t > nextRain) {
         const x = Math.random() * cols, y = Math.random() * rows;
-        ring(x, y, t, 2, 2.6, 1);
-        if (street) ring(x, y, t + 0.35, 2, 2.2, 0.75);
+        let onLeaf = null, lu = 0, lv = 0;
+        for (let k = leaves.length - 1; k >= 0 && !onLeaf; k--) { // topmost leaf first
+          const L = leaves[k]; if (!L.landed) continue;
+          const dx = x - L.x, dy = y - L.y, cs = Math.cos(L.rot), sn = Math.sin(L.rot), u = dx * cs + dy * sn, v = -dx * sn + dy * cs;
+          if (L.shape(u, v, L.R) >= 0) { onLeaf = L; lu = u; lv = v; }
+        }
+        if (onLeaf) { hitLeaf(onLeaf, lu, lv, t); splash(x, y, t, 3, 5); }
+        else {
+          drops.push({ x, y, t0: t });
+          splash(x, y, t, 4 + ((Math.random() * 3) | 0), 7);
+          ring(x, y, t, 2, 2.6, 1, { push: true });
+          if (street) ring(x, y, t + 0.35, 2, 2.2, 0.75);
+        }
         nextRain = t + (street ? 0.5 + Math.random() * 0.9 : 1.4 + Math.random() * 2.2);
       }
       for (let k = rings.length - 1; k >= 0; k--) {
         const r = rings[k], age = t - r.t0; if (age < 0) continue; if (age > r.life) { rings.splice(k, 1); continue; }
-        const rr = 0.5 + age * r.sp, steps = Math.max(10, Math.ceil(rr * 6.5)), al = Math.ceil(r.amp * (1 - age / r.life) * 4) / 4;
+        const rr = ringR(r, age), steps = Math.max(12, Math.ceil(rr * 7)), fade = Math.pow(1 - age / r.life, 1.3);
         const inGlow = street && Math.hypot((r.x - gx) / (cols * 0.11), (r.y - gy) / (rows * 0.3)) < 1.1;
-        for (let s = 0; s < steps; s++) { const an = s / steps * 6.283, x = r.x + Math.cos(an) * rr, y = r.y + Math.sin(an) * rr; g.put(x * C, y * C, Math.abs(Math.sin(an)) > 0.7 ? '-' : Math.abs(Math.cos(an)) > 0.7 ? ':' : '~', inGlow ? W.grip : W.rip, al, true); }
-      }
-      for (const b of bits) {
-        drift(b, t, 1); b.r += (noise(t * 0.1 + b.ph, 5) - 0.5) * 0.01;
-        if (b.x > cols + 4) b.x = -4; if (b.y > rows + 4) b.y = -4;
-        const ux = Math.cos(b.r), uy = Math.sin(b.r), ch = axisCh(b.r);
-        for (let i = 0; i < b.len; i++) g.put((b.x + ux * i) * C, (b.y + uy * i) * C, ch, '#e8b84a', 0.45, true);
+        for (let s = 0; s < steps; s++) {
+          const an = s / steps * 6.283, x = r.x + Math.cos(an) * rr, y = r.y + Math.sin(an) * rr;
+          // Tangent-following strokes trace a round ring; a slow wobble keeps the edge from looking stamped.
+          const al = Math.ceil(r.amp * fade * (0.8 + 0.2 * Math.sin(an * 3 + r.t0 * 7)) * 8) / 8;
+          g.put(x * C, y * C, axisCh(an + Math.PI / 2), inGlow ? W.grip : W.rip, al, true);
+        }
+        // When the wavefront reaches a leaf it nudges it away, harder for close, fresh rings.
+        if (r.push) for (const L of leaves) {
+          if (!L.landed || L === r.src || r.hit.has(L)) continue;
+          const dx = L.x - r.x, dy = L.y - r.y, d = Math.hypot(dx, dy) || 1, edge = d - L.R * 0.75;
+          if (rr < edge) continue;
+          r.hit.add(L);
+          const f = 1.5 * r.amp * fade;
+          L.vx += dx / d * f; L.vy += dy / d * f;
+          L.av += (Math.random() - 0.5) * 0.4 * f;
+          L.zv -= 0.9 * f; // the swell lifts it briefly
+        }
       }
       if (t > nextFall) { if (leaves.length < MAXL) { const e = Math.random() < 0.6; leaves.push(mk(e ? -12 : Math.random() * cols * 0.8, e ? Math.random() * rows * 0.8 : -12, false, t)); } nextFall = t + (MAXL > 6 ? 7 + Math.random() * 6 : 12 + Math.random() * 8); }
       for (let k = leaves.length - 1; k >= 0; k--) {
         const L = leaves[k];
         const p = Math.min(1, (t - L.fall) / 1.6);
         if (!L.landed && p >= 1) { L.landed = true; ring(L.x, L.y, t, 2.6, 3.6, 0.75); ring(L.x, L.y, t + 0.5, 2.6, 3.2, 0.5); }
-        if (p >= 1) { drift(L, t, 1); L.rot += L.spin / 60; if (t > L.next) { ring(L.x, L.y, t, 1.8, 3, 0.4); L.next = t + 8 + Math.random() * 8; } }
+        if (p >= 1) {
+          drift(L, t, 1); L.rot += L.spin / 60; if (t > L.next) { ring(L.x, L.y, t, 1.8, 3, 0.4); L.next = t + 8 + Math.random() * 8; }
+          // Impact response: water drag on the push and spin, a damped spring for the bob.
+          const dt = 1 / 60, drag = Math.exp(-1.3 * dt);
+          L.x += L.vx * dt; L.y += L.vy * dt; L.rot += L.av * dt;
+          L.vx *= drag; L.vy *= drag; L.av *= Math.exp(-1.1 * dt);
+          L.zv += (-55 * L.z - 5.5 * L.zv) * dt; L.z = Math.max(-0.8, Math.min(0.8, L.z + L.zv * dt));
+        }
         else L.rot += 0.9 / 60;
         if (L.x - L.R > cols + 2 || L.y - L.R > rows + 2) { leaves.splice(k, 1); const e = Math.random() < 0.6; leaves.push(mk(e ? -12 : Math.random() * cols, e ? Math.random() * rows : -12, false, t)); continue; }
-        const sc = p < 1 ? 1 + (1 - p) * (1 - p) * 1.4 : 1, R = L.R * sc, cs = Math.cos(L.rot), sn = Math.sin(L.rot);
-        const so = 1.3 + (p < 1 ? (1 - p) * 4 : 0);
+        // A pressed-down leaf (z > 0) sits closer to its shadow and looks a touch smaller.
+        const sc = (p < 1 ? 1 + (1 - p) * (1 - p) * 1.4 : 1) * (1 - 0.08 * L.z), R = L.R * sc, cs = Math.cos(L.rot), sn = Math.sin(L.rot);
+        const so = 1.3 * (1 - 1.2 * L.z) + (p < 1 ? (1 - p) * 4 : 0);
         for (let cy = Math.floor(L.y - L.R * 1.4 + so); cy <= L.y + L.R * 1.4 + so; cy++) for (let cx = Math.floor(L.x - L.R * 1.4 + so); cx <= L.x + L.R * 1.4 + so; cx++) {
           const dx = cx - so - L.x, dy = cy - so * 1.3 - L.y;
           if (L.shape(dx * cs + dy * sn, -dx * sn + dy * cs, L.R) >= 0) g.setBg(cx * C, cy * C, W.shadow);
         }
+        for (const c of stemCells(L, L.R, so, so * 1.3)) g.setBg(c.cx * C, c.cy * C, W.shadow);
         const P = L.pal, a = p < 1 ? 0.4 + p * 0.6 : 1;
+        // Stem: a solid run of cells in the leaf's dark tone with a lighter stroke.
+        const stemBg = dk(P.c[0], 0.15), stemInk = P.c[2];
+        for (const c of stemCells(L, R, 0, 0)) {
+          if (p >= 1) g.setBg(c.cx * C, c.cy * C, stemBg);
+          g.put(c.cx * C, c.cy * C, axisCh(c.dir), stemInk, 0.9 * a, true);
+        }
         for (let cy = Math.floor(L.y - R * 1.4); cy <= L.y + R * 1.4; cy++) for (let cx = Math.floor(L.x - R * 1.4); cx <= L.x + R * 1.4; cx++) {
           const dx = cx - L.x, dy = cy - L.y, u = dx * cs + dy * sn, v = -dx * sn + dy * cs, px = cx * C, py = cy * C;
           const rn = L.shape(u, v, R);
-          if (rn < 0) {
-            if (Math.abs(v) < 0.5 && u < -R * L.stemR[0] && u > -R * L.stemR[1]) g.put(px, py, axisCh(L.rot), P.stem, a, true);
-            continue;
-          }
+          if (rn < 0) continue;
           let base = P.radial ? 1 - rn : (u / R + 1) * 0.3 + (1 - rn) * 0.45;
           base += (noise(cx * 0.25 + L.ph, cy * 0.25) - 0.5) * 0.35 - (dx + dy) / R * 0.12;
           const band = Math.max(0, Math.min(3, Math.floor(base * 4)));
@@ -224,6 +298,26 @@ const setupLeaves = opts => ({ g: g0 }) => {
           if (vein) g.put(px, py, vch, P.vein, 0.75 * a, true);
           else g.put(px, py, band >= 2 ? '%' : '#', P.c[Math.min(3, band + 1)], 0.7 * a, true);
         }
+        // Beads ride along with the leaf in its own coordinates, shrinking as they soak in.
+        for (let b = L.beads.length - 1; b >= 0; b--) {
+          const B = L.beads[b], age = t - B.t0;
+          if (age > 5) { L.beads.splice(b, 1); continue; }
+          const u = B.u * sc, v = B.v * sc, x = L.x + u * cs - v * sn, y = L.y + u * sn + v * cs;
+          g.put(x * C, y * C, age < 0.12 ? '*' : age < 2.6 ? 'o' : '.', DROP, Math.min(0.95, (5 - age) / 1.6), true);
+        }
+      }
+      // Impact flash for drops that hit open water.
+      for (let k = drops.length - 1; k >= 0; k--) {
+        const d = drops[k], age = t - d.t0;
+        if (age > 0.22) { drops.splice(k, 1); continue; }
+        g.put(d.x * C, d.y * C, age < 0.08 ? 'o' : '.', DROP, age < 0.08 ? 0.9 : 0.55, true);
+      }
+      // Spray arcs out and falls back, drawn above the leaves.
+      for (let k = spray.length - 1; k >= 0; k--) {
+        const s = spray[k], age = t - s.t0;
+        if (age > s.life) { spray.splice(k, 1); continue; }
+        const x = s.x + s.vx * age, y = s.y + s.vy * age, f = 1 - age / s.life;
+        g.put(x * C, y * C, f > 0.5 ? "'" : '.', DROP, 0.75 * f + 0.15, true);
       }
     };
     frame.resize = dims;
