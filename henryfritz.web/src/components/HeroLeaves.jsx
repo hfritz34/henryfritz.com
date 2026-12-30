@@ -117,80 +117,32 @@ const setupLeaves = opts => ({ g: g0 }) => {
       if (wv <= 0.05) return -1; const q = Math.abs(v) / wv;
       return q <= 1 ? Math.max(q, Math.abs(p - 0.5) * 1.8) : -1;
     };
-    // Aspen / birch: small rounded leaf with a fine crenate edge and a short point.
-    const aspen = (u, v, R) => {
-      const r = Math.hypot(u, v / 0.9), th = Math.atan2(v / 0.9, u);
-      const lim = R * (0.8 + 0.1 * Math.cos(th) + 0.2 * Math.pow(Math.max(0, Math.cos(th)), 12)) * (1 + 0.04 * Math.sin(th * 22));
-      return r <= lim ? r / lim : -1;
-    };
-    // Sweetgum: a star of five narrow, pointed lobes (sharper than the maple).
-    const sweetgum = (u, v, R) => {
-      const r = Math.hypot(u, v), th = Math.atan2(v, u), at = Math.abs(th), cl = Math.abs(Math.cos(th * 2.5));
-      const short = 1 - 0.3 * clamp01((at - 2.0) / 0.8);
-      const lim = R * (0.34 + 0.64 * Math.pow(cl, 2.4)) * short * (1 + 0.03 * Math.sin(th * 30));
-      return r <= lim ? r / lim : -1;
-    };
     const EXTRA = {
       russet: { c: ['#4a2a18', '#7a4424', '#a8663a', '#c98e58'], vein: '#e8c49a', stem: '#2e1a0e' },
       wine: { c: ['#4a1220', '#7a1e2e', '#a8303a', '#cc5a4a'], vein: '#f0a090', stem: '#2e0a12' },
       tan: { c: ['#8a6a3e', '#b8925a', '#d8b77e', '#efd8a8'], vein: '#fff4d8', stem: '#5a4024' },
-      burnt: { c: ['#7a3210', '#b4521a', '#de7a26', '#f2a24a'], vein: '#ffd49a', stem: '#4a1e08' },
-      // Red maple / sumac scarlet, sweetgum burgundy, aspen gold, and a half-turned aspen (gold with an olive base).
-      scarlet: { c: ['#5a0c16', '#94162a', '#c42a34', '#e2523e'], vein: '#f8b090', stem: '#3a0a0e' },
-      plum: { c: ['#3e1028', '#64183a', '#8e2a48', '#b44c56'], vein: '#eaa4a8', stem: '#2a0a18' },
-      lemon: { c: ['#8a6a0e', '#c49a16', '#e8c22c', '#f8de6a'], vein: '#fff6c8', stem: '#5a4408' },
-      turning: { c: ['#5a5418', '#8e8424', '#c4a832', '#e8cc58'], vein: '#fbf0b0', stem: '#3e3a10' }
+      burnt: { c: ['#7a3210', '#b4521a', '#de7a26', '#f2a24a'], vein: '#ffd49a', stem: '#4a1e08' }
     };
     const variety = opts.variety || 'classic';
     const pick = a => a[(Math.random() * a.length) | 0];
-    const pickW = (items, wf) => {
-      const ws = items.map(wf), tot = ws.reduce((a, b) => a + b, 0);
-      let r = Math.random() * tot;
-      for (let i = 0; i < items.length; i++) if ((r -= ws[i]) < 0) return items[i];
-      return items[items.length - 1];
-    };
     const TYPES = {
       maple: { shape: maple, R: [8, 11], veins: VEINS, stem: [0.15, 1.2] },
       syc: { shape: syc, R: [8, 10], veins: [0, 2.09, -2.09], stem: [0.15, 1.2] },
       oak: { shape: oak, R: [7, 9], veins: null, stem: [0.95, 1.25] },
       elm: { shape: elm, R: [6, 8], veins: null, stem: [0.85, 1.15] },
-      gk: { shape: ginkgo, R: [6.5, 8], veins: null, stem: [0.6, 1.05] },
-      aspen: { shape: aspen, R: [6, 7.5], veins: null, stem: [0.68, 1.3] },
-      sweet: { shape: sweetgum, R: [8, 10], veins: VEINS, stem: [0.2, 1.15] }
-    };
-    // 'mixed' variety: each kind has its realistic autumn palettes, and a palette's colour family
-    // (red / yellow / orange / brown) is down-weighted the more of it is already floating, so a scene
-    // drifts toward a varied mix without a fixed quota. Browns are damped hardest once two are out.
-    const FAMILY = new Map([[PAL[0], 'red'], [EXTRA.wine, 'red'], [EXTRA.scarlet, 'red'], [EXTRA.plum, 'red'],
-      [PAL[1], 'yellow'], [EXTRA.lemon, 'yellow'], [EXTRA.turning, 'yellow'],
-      [PAL[2], 'orange'], [EXTRA.burnt, 'orange'], [EXTRA.russet, 'brown'], [EXTRA.tan, 'brown']]);
-    const MIX = {
-      maple: { w: 0.24, pals: [PAL[0], PAL[1], PAL[2], EXTRA.wine, EXTRA.burnt, EXTRA.scarlet] },
-      syc: { w: 0.12, pals: [PAL[0], PAL[1], PAL[2], EXTRA.wine, EXTRA.burnt] },
-      oak: { w: 0.14, pals: [EXTRA.russet, EXTRA.tan, EXTRA.burnt, EXTRA.wine] },
-      elm: { w: 0.12, pals: [PAL[1], EXTRA.tan, EXTRA.burnt, EXTRA.russet, EXTRA.lemon] },
-      gk: { w: 0.12, pals: [PAL[1], EXTRA.lemon] },
-      aspen: { w: 0.12, pals: [EXTRA.lemon, EXTRA.lemon, PAL[1], EXTRA.turning] },
-      sweet: { w: 0.14, pals: [EXTRA.scarlet, EXTRA.plum, PAL[2], EXTRA.burnt, EXTRA.wine] }
-    };
-    const mixedLeaf = () => {
-      const kinds = {}, fams = {};
-      for (const L of leaves) { kinds[L.kind] = (kinds[L.kind] || 0) + 1; const f = FAMILY.get(L.pal); fams[f] = (fams[f] || 0) + 1; }
-      const famW = p => { const f = FAMILY.get(p), n = fams[f] || 0; return 1 / (1 + 1.2 * n) * (f === 'brown' && n >= 2 ? 0.3 : 1); };
-      const kind = pickW(Object.keys(MIX), k => MIX[k].w / (1 + 0.6 * (kinds[k] || 0)) * Math.max(...MIX[k].pals.map(famW)));
-      return { kind, pal: pickW(MIX[kind].pals, famW) };
+      gk: { shape: ginkgo, R: [6.5, 8], veins: null, stem: [0.6, 1.05] }
     };
     const mk = (x, y, fall, t) => {
       let kind, pal;
       if (variety === 'classic') { kind = Math.random() < 0.2 ? 'gk' : 'maple'; pal = kind === 'gk' ? PAL[1] : pick(PAL); }
-      else if (variety === 'mixed') ({ kind, pal } = mixedLeaf());
       else {
         const r = Math.random();
         kind = r < 0.32 ? 'maple' : r < 0.5 ? 'syc' : r < 0.68 ? 'oak' : r < 0.84 ? 'elm' : 'gk';
+        const warm = variety === 'warm';
         if (kind === 'gk') pal = PAL[1];
-        else if (kind === 'oak') pal = pick([EXTRA.burnt, EXTRA.tan, PAL[1]]);
-        else if (kind === 'elm') pal = pick([PAL[1], EXTRA.tan, EXTRA.burnt]);
-        else pal = pick([PAL[1], PAL[2], EXTRA.burnt, EXTRA.tan]);
+        else if (kind === 'oak') pal = pick(warm ? [EXTRA.burnt, EXTRA.tan, PAL[1]] : [EXTRA.russet, EXTRA.tan, EXTRA.burnt, EXTRA.wine]);
+        else if (kind === 'elm') pal = pick(warm ? [PAL[1], EXTRA.tan, EXTRA.burnt] : [PAL[1], EXTRA.tan, EXTRA.burnt, EXTRA.russet]);
+        else pal = pick(warm ? [PAL[1], PAL[2], EXTRA.burnt, EXTRA.tan] : [PAL[0], PAL[1], PAL[2], EXTRA.wine, EXTRA.burnt]);
       }
       const T = TYPES[kind];
       return {
