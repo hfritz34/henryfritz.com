@@ -147,29 +147,9 @@ const setupLeaves = opts => ({ g: g0 }) => {
       const T = TYPES[kind];
       return {
         kind, shape: T.shape, gk: kind === 'gk', veins: T.veins, stemR: T.stem, pal, x, y, rot: Math.random() * 6.28, spin: (Math.random() - 0.5) * 0.06, R: T.R[0] + Math.random() * (T.R[1] - T.R[0]), ph: Math.random() * 100, fall: fall ? t : -99, landed: !fall, next: t + 6 + Math.random() * 8,
-        // Stems curl a little to one side; physics state for rain impacts (velocity, spin, vertical bob); water beads.
-        curl: (Math.random() < 0.5 ? -1 : 1) * (0.12 + Math.random() * 0.18), vx: 0, vy: 0, av: 0, z: 0, zv: 0, beads: []
+        // Physics state for rain impacts (velocity, spin, vertical bob) and water beads.
+        vx: 0, vy: 0, av: 0, z: 0, zv: 0, beads: []
       };
-    };
-    // Stem as a gently curved line of cells from the leaf base outward, in grid coordinates.
-    // It starts where the blade's midline actually ends, so tapered bases (elm, oak) never leave a gap,
-    // and cells inside the blade are skipped so the stem never paints over the leaf.
-    const stemCells = (L, R, ox, oy) => {
-      const cs = Math.cos(L.rot), sn = Math.sin(L.rot), out = [], seen = new Set();
-      let u0 = -R * Math.min(L.stemR[0], 0.5);
-      while (u0 > -R * 1.5 && L.shape(u0, 0, R) >= 0) u0 -= 0.25;
-      const u1 = Math.min(-R * L.stemR[1], u0 - 2.5), n = Math.ceil((u0 - u1) / 0.3);
-      for (let i = 0; i <= n; i++) {
-        const s = i / n, u = u0 + (u1 - u0) * s, v = L.curl * R * s * s;
-        const du = -1, dv = -2 * L.curl * s; // local tangent, pointing away from the blade
-        const x = L.x + ox + u * cs - v * sn, y = L.y + oy + u * sn + v * cs;
-        const cx = Math.floor(x + 0.5), cy = Math.floor(y + 0.5), key = cx * 4096 + cy;
-        if (seen.has(key)) continue; seen.add(key);
-        const lx = cx - ox - L.x, ly = cy - oy - L.y;
-        if (L.shape(lx * cs + ly * sn, -lx * sn + ly * cs, R) >= 0) continue;
-        out.push({ cx, cy, s, dir: Math.atan2(du * sn + dv * cs, du * cs - dv * sn) });
-      }
-      return out;
     };
     const leaves = [];
     const spots = [[0.18, 0.22], [0.5, 0.15], [0.82, 0.3], [0.68, 0.62], [0.35, 0.5]];
@@ -274,18 +254,14 @@ const setupLeaves = opts => ({ g: g0 }) => {
           const dx = cx - so - L.x, dy = cy - so * 1.3 - L.y;
           if (L.shape(dx * cs + dy * sn, -dx * sn + dy * cs, L.R) >= 0) g.setBg(cx * C, cy * C, W.shadow);
         }
-        for (const c of stemCells(L, L.R, so, so * 1.3)) g.setBg(c.cx * C, c.cy * C, W.shadow);
         const P = L.pal, a = p < 1 ? 0.4 + p * 0.6 : 1;
-        // Stem: a solid run of cells in the leaf's dark tone with a lighter stroke.
-        const stemBg = dk(P.c[0], 0.15), stemInk = P.c[2];
-        for (const c of stemCells(L, R, 0, 0)) {
-          if (p >= 1) g.setBg(c.cx * C, c.cy * C, stemBg);
-          g.put(c.cx * C, c.cy * C, axisCh(c.dir), stemInk, 0.9 * a, true);
-        }
         for (let cy = Math.floor(L.y - R * 1.4); cy <= L.y + R * 1.4; cy++) for (let cx = Math.floor(L.x - R * 1.4); cx <= L.x + R * 1.4; cx++) {
           const dx = cx - L.x, dy = cy - L.y, u = dx * cs + dy * sn, v = -dx * sn + dy * cs, px = cx * C, py = cy * C;
           const rn = L.shape(u, v, R);
-          if (rn < 0) continue;
+          if (rn < 0) {
+            if (Math.abs(v) < 0.5 && u < -R * L.stemR[0] && u > -R * L.stemR[1]) g.put(px, py, axisCh(L.rot), P.stem, a, true);
+            continue;
+          }
           let base = P.radial ? 1 - rn : (u / R + 1) * 0.3 + (1 - rn) * 0.45;
           base += (noise(cx * 0.25 + L.ph, cy * 0.25) - 0.5) * 0.35 - (dx + dy) / R * 0.12;
           const band = Math.max(0, Math.min(3, Math.floor(base * 4)));
